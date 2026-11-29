@@ -11,12 +11,22 @@
  * @internal
  */
 
-import { createRunAttribution } from "@cogni/work-items";
+import { actingPrincipal, createRunAttribution, WRITE_RUN_KINDS } from "@cogni/work-items";
 import { getExecutionScope } from "@/adapters/server/ai/execution-scope";
 import { makeLogger } from "@/shared/observability";
 
+/** Require complete host-owned run facts only at write time; reads remain available. */
+export function runAttributionScope() {
+  const scope = getExecutionScope();
+  actingPrincipal(scope);
+  if (!scope.runId || !scope.runKind || !WRITE_RUN_KINDS.includes(scope.runKind)) {
+    throw new Error("write denied: run attribution incomplete");
+  }
+  return scope;
+}
+
 /** The attribution of a write made by a graph tool: the current run scope's principal, subject and run. */
 export const runAttribution = createRunAttribution({
-  scope: getExecutionScope,
+  scope: runAttributionScope,
   log: makeLogger({ component: "write-attribution" }),
 });

@@ -4,7 +4,7 @@
 /**
  * Module: `@bootstrap/ai/tool-source.factory`
  * Purpose: Create StaticToolSource with real implementations from bindings.
- * Scope: Factory for tool source port. Does NOT execute tools.
+ * Scope: Factory for tool source port; state-changing tools require complete host run attribution at invocation.
  * Invariants:
  *   - TOOL_BINDING_REQUIRED: Every contract in the supplied list must have a binding
  *   - OPEN_WORLD_CONTRACTS: Caller supplies the contract list; factory is not
@@ -20,6 +20,7 @@
 import { createStaticToolSource, type StaticToolSource } from "@cogni/ai-core";
 import { type CatalogBoundTool, contractToRuntime } from "@cogni/ai-tools";
 
+import { runAttributionScope } from "@/bootstrap/run-attribution";
 import type { ToolBindings } from "./tool-bindings";
 
 /**
@@ -52,7 +53,14 @@ export function createBoundToolSource(
           `Add binding in src/bootstrap/ai/tool-bindings.ts`
       );
     }
-    runtimes.push(contractToRuntime(boundTool.contract, impl));
+    const runtime = contractToRuntime(boundTool.contract, impl);
+    runtimes.push(boundTool.contract.effect === "state_change" ? {
+      ...runtime,
+      exec: async (...args: Parameters<typeof runtime.exec>) => {
+        runAttributionScope();
+        return runtime.exec(...args);
+      },
+    } : runtime);
   }
 
   return createStaticToolSource(runtimes);

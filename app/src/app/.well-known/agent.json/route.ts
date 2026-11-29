@@ -247,7 +247,7 @@ export async function GET(request: Request) {
 			},
 			releaseWorkItem: {
 				method: "DELETE",
-				endpoint: `${origin}/api/v1/work/items/{id}/claims?runId={runId}`,
+				endpoint: `${origin}/api/v1/work/items/{id}/claims?runId={runId}&leaseToken={leaseToken}`,
 				auth: { type: "bearer" },
 				inputSchema: z.toJSONSchema(workItemsReleaseOperation.input),
 				outputSchema: z.toJSONSchema(workItemsReleaseOperation.output),

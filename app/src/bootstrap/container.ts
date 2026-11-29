@@ -43,9 +43,9 @@ import {
 	type ContributionService,
 	createContributionService,
 	createEdoCapability,
-	type EdoCapability as EdoWriteCapability,
 	createKnowledgeCapability,
 	defaultCanMergeKnowledge,
+	type EdoCapability as EdoWriteCapability,
 	type KnowledgeStorePort,
 	type NodeAdminAuthority,
 	shapeGate,
@@ -79,14 +79,14 @@ import type { ScheduleRunReader } from "@cogni/scheduling";
 import { PostgresScheduleRunReader } from "@cogni/scheduling/adapters/postgres";
 import type { KnowledgeCapability } from "@cogni/shared-ai-tools";
 import {
-	createWorkItemWriters,
 	createItemRefPorts,
+	createWorkItemWriters,
 	type WorkItemArtifactDeps,
 	type WorkItemQueryPort,
 } from "@cogni/work-items";
 import { DoltgresWorkItemAdapter } from "@cogni/work-items/adapters/doltgres";
-import { MarkdownWorkItemAdapter } from "@cogni/work-items/markdown";
 import { PostgresWorkItemLeaseAdapter } from "@cogni/work-items/adapters/postgres";
+import { MarkdownWorkItemAdapter } from "@cogni/work-items/markdown";
 import {
 	type GoalsProgress,
 	KpiBindingsSchema,
@@ -121,7 +121,6 @@ import {
 	GITHUB_ADAPTER_VERSION,
 	GitHubWebhookNormalizer,
 	getAppDb,
-	getExecutionScope,
 	LangfuseAdapter,
 	LiteLlmAdapter,
 	type MimirAdapterConfig,
@@ -161,11 +160,6 @@ import {
 	createAgentToolAuthority,
 } from "@/bootstrap/agent-authority";
 import { createToolBindings } from "@/bootstrap/ai/tool-bindings";
-import { getCurrentTraceId } from "@/bootstrap/otel";
-import { runAttribution } from "@/bootstrap/run-attribution";
-import { createServiceAuth, type ServiceAuth } from "@/bootstrap/service-auth";
-import { createServiceLinks, type ServiceLinks } from "@/bootstrap/service-links";
-import { loadServiceLinksConfig } from "@/bootstrap/service-links-config";
 import { createBoundToolSource } from "@/bootstrap/ai/tool-source.factory";
 import { createAccountCreditsCapability } from "@/bootstrap/capabilities/account-credits";
 import { createCitationLinksPort } from "@/bootstrap/capabilities/citation-links";
@@ -197,7 +191,12 @@ import {
 	createApproversNodeAdminAuthority,
 } from "@/bootstrap/node-admin-gate";
 import { createNodeAdminPort } from "@/bootstrap/node-admin-port";
+import { getCurrentTraceId } from "@/bootstrap/otel";
 import { startProcessHealthPublisher } from "@/bootstrap/publishers";
+import { runAttribution, runAttributionScope } from "@/bootstrap/run-attribution";
+import { createServiceAuth, type ServiceAuth } from "@/bootstrap/service-auth";
+import { createServiceLinks, type ServiceLinks } from "@/bootstrap/service-links";
+import { loadServiceLinksConfig } from "@/bootstrap/service-links-config";
 import { createStreamRedisClient } from "@/bootstrap/stream-redis-client";
 import type {
 	AccountService,
@@ -793,7 +792,7 @@ function createContainer(): Container {
 	// ACTING_PRINCIPAL_FOR_WRITES (task.0175): every tool write of the work-item capability is attributed here, and only here: see `createWorkItemWriters` in `@cogni/work-items`.
 	const workItemWriters = createWorkItemWriters({
 		log,
-		scope: getExecutionScope,
+		scope: runAttributionScope,
 		traceId: getCurrentTraceId,
 		store: () => doltgresWorkItems,
 		artifacts: () => workItemArtifacts,

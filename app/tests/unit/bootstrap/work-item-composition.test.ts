@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // SPDX-FileCopyrightText: 2026 Cogni-DAO
 
-import { describe, expect, it, vi } from "vitest";
+import { workItemsHeartbeatOperation, workItemsReleaseOperation } from "@cogni/node-contracts";
 import type { WorkItem, WorkItemsContentPort } from "@cogni/work-items";
 import { toWorkItemId } from "@cogni/work-items";
-import { workItemsHeartbeatOperation, workItemsReleaseOperation } from "@cogni/node-contracts";
+import { describe, expect, it, vi } from "vitest";
 import { composeWorkItemContent } from "../../../src/bootstrap/capabilities/work-item-composition";
 
 const item = {
@@ -67,6 +67,7 @@ describe("Red released content / PostgreSQL lease boundary", () => {
     expect(workItemsHeartbeatOperation.input.safeParse(owner).success).toBe(false);
     expect(workItemsReleaseOperation.input.safeParse(owner).success).toBe(false);
     expect(workItemsHeartbeatOperation.input.safeParse({ ...owner, leaseToken: lease.leaseToken }).success).toBe(true);
+    expect(workItemsReleaseOperation.input.parse({ ...owner, leaseToken: lease.leaseToken })).toEqual({ ...owner, leaseToken: lease.leaseToken });
   });
   it("retains content CAS, history paging, writer health and bounded summary reads", async () => {
     const { port, content, leases } = setup();

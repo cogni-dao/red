@@ -7,11 +7,12 @@
  * Scope: The host's real builders over the real launcher scope, with the write ports stubbed.
  * Invariants:
  *   - ACTOR_IS_THE_PRINCIPAL: a run write's actor is the run's actor and a run with none writes nothing.
- *   - UNKNOWN_RUN_NEVER_BLOCKS: a run with no kind writes without a `Run:` line.
+ *   - COMPLETE_RUN_REQUIRED: a graph write needs a principal, run id and authoritative run kind.
  * Side-effects: none
  * @internal
  */
 
+import { getCurrentTimeBoundTool, knowledgeWriteBoundTool } from "@cogni/ai-tools";
 import { bindEdoToolCapability, type EdoCapability } from "@cogni/knowledge-store";
 import {
   createWorkItemWriters,
@@ -31,13 +32,14 @@ vi.mock("@/shared/observability", async (importOriginal) => ({
   makeLogger: () => attributionLog,
 }));
 
-import { createWorkItemCapability } from "@/bootstrap/capabilities/work-item";
 import {
   getExecutionScope,
   runInScope,
 } from "@/adapters/server/ai/execution-scope";
+import { createBoundToolSource } from "@/bootstrap/ai/tool-source.factory";
+import { createWorkItemCapability } from "@/bootstrap/capabilities/work-item";
 import { runGraphWithScope } from "@/bootstrap/graph-executor.factory";
-import { runAttribution } from "@/bootstrap/run-attribution";
+import { runAttribution, runAttributionScope } from "@/bootstrap/run-attribution";
 
 const A = "node-ai-principal";
 const S = "run-subject";
@@ -103,21 +105,41 @@ describe("write attribution", () => {
     expect(attribution).toEqual({ actor: A, requestedBy: S, run: RUN });
   });
 
-  it("a run with no kind still writes as the actor, with no Run line, and says so once", () => {
-    const attribution = inRun({ actor: A }, () => runAttribution());
-    expect(attribution).toEqual({ actor: A });
-    expect(attributionLog.warn).toHaveBeenCalledTimes(1);
-    expect(attributionLog.warn.mock.calls[0]?.[0]).toMatchObject({
-      event: "work.items.attribution_run_missing",
-      runId: RUN.id,
-      hasRunKind: false,
-    });
+  it("a run without its authoritative kind cannot write", () => {
+    expect(() => inRun({ actor: A }, () => runAttribution())).toThrow("run attribution incomplete");
+  });
+
+  it("a run without an id cannot write", () => {
+    expect(() => inRun({ actor: A, runKind: RUN.kind }, () =>
+      runInScope({ ...getExecutionScope(), runId: undefined }, () => runAttribution())
+    )).toThrow("run attribution incomplete");
   });
 
   it("a run with no actor writes nothing", () => {
     expect(() => inRun({ runKind: RUN.kind }, () => runAttribution())).toThrow(
       "no acting principal"
     );
+  });
+
+  it("keeps graph reads available while refusing state changes with incomplete run attribution", async () => {
+    const write = vi.fn().mockResolvedValue({});
+    const read = vi.fn().mockResolvedValue({ ok: true });
+    const source = createBoundToolSource(
+      [getCurrentTimeBoundTool, knowledgeWriteBoundTool],
+      {
+        [getCurrentTimeBoundTool.contract.name]: { execute: read },
+        [knowledgeWriteBoundTool.contract.name]: { execute: write },
+      }
+    );
+    const readTool = source.getBoundTool(getCurrentTimeBoundTool.contract.name);
+    const writeTool = source.getBoundTool(knowledgeWriteBoundTool.contract.name);
+    if (!readTool || !writeTool) throw new Error("missing bound tool");
+    const call = (tool: NonNullable<typeof readTool>) => tool.exec({} as never, {} as never, {} as never);
+    await expect(inRun({ actor: A }, () => call(readTool))).resolves.toEqual({ ok: true });
+    await expect(inRun({ actor: A }, () => call(writeTool))).rejects.toThrow("run attribution incomplete");
+    expect(write).not.toHaveBeenCalled();
+    await inRun({ actor: A, runKind: RUN.kind }, () => call(writeTool));
+    expect(write).toHaveBeenCalledOnce();
   });
 
   it("the EDO tool binding attributes each write from the run at call time", async () => {
@@ -136,6 +158,8 @@ describe("write attribution", () => {
       tool.hypothesize({} as never)
     );
     expect(seen).toEqual([{ actor: A, run: RUN }]);
+    await expect(inRun({ actor: A }, () => tool.hypothesize({} as never))).rejects.toThrow("run attribution incomplete");
+    expect(seen).toHaveLength(1);
   });
 
   it("a tool's work-item patch reaches the store attributed to the run, and a run with no actor is refused and logged", async () => {
@@ -160,9 +184,9 @@ describe("write attribution", () => {
     };
     const patch = vi.fn().mockResolvedValue(patched);
     const info = vi.fn();
-    const { backlogWriter } = createWorkItemWriters({
+    const { backlogWriter, artifacts } = createWorkItemWriters({
       log: { info, warn: vi.fn() },
-      scope: getExecutionScope,
+      scope: runAttributionScope,
       traceId: () => undefined,
       store: () => ({ patch }),
       artifacts: () => undefined,
@@ -179,6 +203,7 @@ describe("write attribution", () => {
       set: { rank: 2 },
     } as never;
 
+    expect(() => inRun({ actor: A }, () => artifacts.attribution())).toThrow("run attribution incomplete");
     await inRun({ actor: A, runKind: RUN.kind }, () => capability.patch(input));
     expect(patch.mock.calls[0]?.[1]).toEqual({ actor: A, run: RUN });
     expect(info.mock.calls[0]?.[0]).toMatchObject({
@@ -192,6 +217,9 @@ describe("write attribution", () => {
     await expect(
       inRun({ runKind: RUN.kind }, () => capability.patch(input))
     ).rejects.toThrow("no acting principal");
+    await expect(
+      inRun({ actor: A }, () => capability.patch(input))
+    ).rejects.toThrow("run attribution incomplete");
     expect(patch).toHaveBeenCalledTimes(1);
     expect(info.mock.calls[1]?.[0]).toMatchObject({
       event: "work.items.patch_refused",
