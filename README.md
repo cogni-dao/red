@@ -44,4 +44,4 @@ the hub guide [Improve a Cogni agent locally](https://cognidao.org/knowledge/loc
 
 [PolyForm Shield license](https://polyformproject.org/licenses/shield/1.0.0)
 
-story.0090 prod probe
+story.0090 prod probe rev2, 16 hours later
