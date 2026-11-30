@@ -40,6 +40,7 @@ const node = `lease_${suffix}`;
 const roles = {
 	app: `app_${node}`,
 	service: `service_${node}`,
+	readonly: `readonly_${node}`,
 	migration: `migration_${node}`,
 	outsider: `outsider_${node}`,
 	writer: `writer_${node}`,
@@ -102,7 +103,7 @@ beforeAll(async () => {
 	admin = connect("postgres");
 	const url = new URL(urlFor("postgres"));
 	// Reuse the actual per-node provisioner, including app-owner default privileges
-	// and the established SELECT-only app_readonly role. No DSN fallback.
+	// and a fixture-owned SELECT-only reader. No DSN fallback or shared-role mutation.
 	await exec(
 		"bash",
 		[path.join(root, "infra/compose/runtime/postgres-init/provision.sh")],
@@ -119,6 +120,7 @@ beforeAll(async () => {
 				LITELLM_DB_NAME: `litellm_${suffix}`,
 				APP_DB_PASSWORD: password,
 				APP_DB_SERVICE_PASSWORD: password,
+				APP_DB_READONLY_USER: roles.readonly,
 				APP_DB_READONLY_PASSWORD: password,
 			},
 		},
@@ -156,6 +158,7 @@ afterAll(async () => {
 			roles.outsider,
 			roles.writer,
 			roles.service,
+			roles.readonly,
 			roles.app,
 		])
 			await admin.unsafe(`DROP ROLE IF EXISTS ${role}`);
@@ -396,7 +399,7 @@ for (const start of ["same batch", "new connection"] as const) {
 						(await leases.claim({ ...owner, command: "after expiry" }))
 							.leaseToken,
 					).not.toBe(successor.leaseToken);
-					const reader = connect(h.database, "app_readonly");
+					const reader = connect(h.database, roles.readonly);
 					try {
 						expect(await reader`SELECT * FROM work_item_leases`).toHaveLength(
 							populated ? 2 : 1,
