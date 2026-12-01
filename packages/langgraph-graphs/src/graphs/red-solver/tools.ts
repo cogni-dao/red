@@ -13,7 +13,7 @@
  * @public
  */
 
-import { HTTP_REQUEST_NAME, SANDBOX_SHELL_NAME } from "@cogni/red-ai-tools";
+import { HTTP_REQUEST_NAME, SANDBOX_SHELL_NAME, WEB_SEARCH_NAME } from "@cogni/red-ai-tools";
 
 /**
  * The internal agent principal red-solver acts as (`agent_principals.slug`, seeded by Red's migration 0040).
@@ -29,10 +29,12 @@ export const RED_SOLVER_PRINCIPAL_SLUG = "red-solver" as const;
  * - SANDBOX_SHELL_NAME: one bounded shell command in this run's folder of the node sandbox for
  *   non-web work (network recon, scripted tooling, pwn/rev/crypto/forensics). Resolves to
  *   `unavailable` when the sandbox is not configured for the environment (story.0064).
+ * - WEB_SEARCH_NAME: public web research (CVEs, writeups, docs) through Red's own Tavily key (task.0224).
  */
 export const RED_SOLVER_TOOL_IDS = [
   HTTP_REQUEST_NAME,
   SANDBOX_SHELL_NAME,
+  WEB_SEARCH_NAME,
 ] as const;
 
 /**

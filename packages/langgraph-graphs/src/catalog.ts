@@ -17,6 +17,7 @@
 import {
 	type CatalogEntry,
 	LANGGRAPH_CATALOG as SHARED_CATALOG,
+	NODE_LANGGRAPH_CATALOG,
 } from "@cogni/shared-langgraph-graphs";
 import { createNodeCatalog } from "@cogni/shared-langgraph-graphs/inproc";
 
@@ -28,6 +29,7 @@ import {
 	RED_SOLVER_PRINCIPAL_SLUG,
 	RED_SOLVER_TOOL_IDS,
 } from "./graphs/red-solver/tools";
+import { WEB_SEARCH_NAME } from "@cogni/red-ai-tools";
 
 /**
  * Red Solver graph - authorized ethical red-team solver.
@@ -46,6 +48,17 @@ const RED_SOLVER: CatalogEntry = {
 	graphFactory: createRedSolverGraph,
 };
 
+/** Candidate-validation harness: proves Red's own Tavily key through a real model run (task.0224). Not advertised. */
+const WEB_SEARCH_PROBE: CatalogEntry = {
+	displayName: "Web search probe",
+	description: "Candidate-validation harness for node web search. Not advertised.",
+	listed: false,
+	toolIds: [WEB_SEARCH_NAME],
+	graphFactory: NODE_LANGGRAPH_CATALOG["work-prioritizer"].graphFactory,
+	systemPrompt:
+		"You are a test harness. Call the web search tool exactly once with the user's message as `query` and `maxResults` 3. Then reply with one line per result: its title and URL, exactly as returned. If the tool fails, reply with its error code only. Do not call the tool again.",
+};
+
 /** Red's work-prioritizer reads and reports; it writes nothing (no update, no artifact record). */
 const READ_ONLY_NOTE =
 	"READ-ONLY ON THIS NODE: triage writes are off, so core__work_item_update and core__work_item_artifact_record are not available. Do not try to change any item. Read as above, then report in your final answer the routes, scores and cancels you would make, one line per item, with the reason for each. Reporting them satisfies the run; ignore the instruction to write.";
@@ -57,9 +70,10 @@ const READ_ONLY_NOTE =
  * - `work-prioritizer`: the published entry, narrowed to read-only.
  * - `work-closeout`: omitted. It holds `core__work_item_update`, a writer Red does not run.
  * - `red-solver`: Red's own graph.
+ * - `web-search-probe`: unlisted candidate-validation harness for web search.
  */
 export const LANGGRAPH_CATALOG = createNodeCatalog(SHARED_CATALOG, {
-	add: { [RED_SOLVER_GRAPH_NAME]: RED_SOLVER },
+	add: { [RED_SOLVER_GRAPH_NAME]: RED_SOLVER, "web-search-probe": WEB_SEARCH_PROBE },
 	narrow: {
 		"work-prioritizer": {
 			removeToolIds: [
