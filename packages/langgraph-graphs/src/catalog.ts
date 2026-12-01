@@ -59,6 +59,10 @@ const WEB_SEARCH_PROBE: CatalogEntry = {
 		"You are a test harness. Call the web search tool exactly once with the user's message as `query` and `maxResults` 3. Then reply with one line per result: its title and URL, exactly as returned. If the tool fails, reply with its error code only. Do not call the tool again.",
 };
 
+/** Tells cogni which repository it codes and the one-call path to a pull request (story.0090). */
+const CODING_NOTE =
+	"CODING ON THIS NODE: this node's repository is cogni-dao/red. When the person asks for a code or docs change or a pull request, do it in that repository with core__sandbox_shell, in ONE call: git clone --depth 50 https://github.com/cogni-dao/red repo && cd repo && git checkout -b ai/<short-slug>, then make the change, then git add -A && git commit -m \"<type>(<scope>): <what>\" && git push -u origin HEAD && gh pr create --fill --base main. GitHub auth is already set up from GH_TOKEN; never log in, never look up the repo, never ask for a token. Reply with the PR URL.";
+
 /** Red's work-prioritizer reads and reports; it writes nothing (no update, no artifact record). */
 const READ_ONLY_NOTE =
 	"READ-ONLY ON THIS NODE: triage writes are off, so core__work_item_update and core__work_item_artifact_record are not available. Do not try to change any item. Read as above, then report in your final answer the routes, scores and cancels you would make, one line per item, with the reason for each. Reporting them satisfies the run; ignore the instruction to write.";
@@ -75,6 +79,7 @@ const READ_ONLY_NOTE =
 export const LANGGRAPH_CATALOG = createNodeCatalog(SHARED_CATALOG, {
 	add: { [RED_SOLVER_GRAPH_NAME]: RED_SOLVER, "web-search-probe": WEB_SEARCH_PROBE },
 	narrow: {
+		cogni: { appendPrompt: CODING_NOTE },
 		"work-prioritizer": {
 			removeToolIds: [
 				"core__work_item_update",
