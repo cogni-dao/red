@@ -34,7 +34,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const exec = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "../../../..");
 const migrations = path.join(root, "app/src/adapters/server/db/migrations");
-const runner = path.join(root, "scripts/db/migrate.mjs");
+let runnerFolder: string;
+let runner: string;
 const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 const node = `lease_${suffix}`;
 const roles = {
@@ -100,6 +101,11 @@ async function migrationPrefix(before: number) {
 }
 
 beforeAll(async () => {
+	// Dockerfile copies the unchanged runner beside app/node_modules. Stage the
+	// same layout: strict pnpm does not expose the app's dependencies at root.
+	runnerFolder = await mkdtemp(path.join(root, "app/.lease-migrator-"));
+	runner = path.join(runnerFolder, "migrate.mjs");
+	await copyFile(path.join(root, "scripts/db/migrate.mjs"), runner);
 	admin = connect("postgres");
 	const url = new URL(urlFor("postgres"));
 	// Reuse the actual per-node provisioner, including app-owner default privileges
@@ -164,7 +170,7 @@ afterAll(async () => {
 			await admin.unsafe(`DROP ROLE IF EXISTS ${role}`);
 		await admin.end();
 	}
-	for (const folder of [baseline, through40])
+	for (const folder of [baseline, through40, runnerFolder])
 		if (folder) await rm(folder, { recursive: true, force: true });
 });
 

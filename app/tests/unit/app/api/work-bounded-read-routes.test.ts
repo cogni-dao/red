@@ -58,19 +58,25 @@ describe("bounded work read routes (task.0056)", () => {
       const status = query.statuses?.[0] ?? "needs_implement";
       return {
         items: [summary(`${status}.1`, status)],
-        pageInfo: { endCursor: `${status}-next`, hasMore: true, rowsScanned: 21 },
+        pageInfo: {
+          endCursor: `${status}-next`,
+          hasMore: true,
+          rowsScanned: 21,
+        },
       };
     });
-    listBoardColumns.mockImplementation(
-      async (_query: unknown, statuses: string[]) => ({
-        queryCount: 1,
-        columns: statuses.map((status) => ({
-          status,
-          items: [summary(`${status}.1`, status)],
-          pageInfo: { endCursor: `${status}-next`, hasMore: true, rowsScanned: 21 },
-        })),
-      }),
-    );
+    listBoardColumns.mockImplementation(async (_query: unknown, statuses: string[]) => ({
+      queryCount: 1,
+      columns: statuses.map((status) => ({
+        status,
+        items: [summary(`${status}.1`, status)],
+        pageInfo: {
+          endCursor: `${status}-next`,
+          hasMore: true,
+          rowsScanned: 21,
+        },
+      })),
+    }));
     vi.mocked(getContainer).mockReturnValue({
       doltgresWorkItems: { listSummaries, listBoardColumns, list: doltList },
       workItemQuery: { list: markdownList },
@@ -91,7 +97,11 @@ describe("bounded work read routes (task.0056)", () => {
     expect(body.columns[0]).toMatchObject({
       state: "loaded",
       items: [{ id: "needs_design.1" }],
-      pageInfo: { endCursor: "needs_design-next", hasMore: true, rowsScanned: 21 },
+      pageInfo: {
+        endCursor: "needs_design-next",
+        hasMore: true,
+        rowsScanned: 21,
+      },
     });
     expect(listBoardColumns).toHaveBeenCalledTimes(1);
     expect(listSummaries).not.toHaveBeenCalled();
@@ -102,7 +112,11 @@ describe("bounded work read routes (task.0056)", () => {
     expect(perColumn).toBe(20);
     expect(options).toMatchObject({ signal: expect.any(AbortSignal) });
     expect(ctx.log.info).toHaveBeenCalledWith(
-      expect.objectContaining({ queryCount: 1, readMode: "composed", columnCount: 2 }),
+      expect.objectContaining({
+        queryCount: 1,
+        readMode: "composed",
+        columnCount: 2,
+      }),
       expect.anything(),
     );
   });
@@ -144,7 +158,9 @@ describe("bounded work read routes (task.0056)", () => {
 
   it("GET /work/board maps a stale cursor error to 400", async () => {
     listBoardColumns.mockRejectedValue(
-      Object.assign(new Error("invalid_cursor"), { name: "InvalidCursorError" }),
+      Object.assign(new Error("invalid_cursor"), {
+        name: "InvalidCursorError",
+      }),
     );
     const response = await get(boardGET, "/api/v1/work/board?statuses=done");
     expect(response.status).toBe(400);
@@ -156,9 +172,41 @@ describe("bounded work read routes (task.0056)", () => {
     listBoardColumns.mockRejectedValue(new WorkItemsCapacityError("pending"));
     const board = await get(boardGET, "/api/v1/work/board?statuses=done");
     expect(board.status).toBe(503);
+    expect(await board.json()).toMatchObject({ code: "capacity_held" });
     const page = await get(summariesGET, "/api/v1/work/summaries?statuses=done");
     expect(page.status).toBe(503);
+    expect(await page.json()).toMatchObject({ code: "capacity_held" });
   });
+
+  it.each(["board", "summaries"])(
+    "GET /work/%s retains the facade busy reason in its one terminal event and body",
+    async (route) => {
+      const error = Object.assign(new Error("private backend detail"), {
+        name: "WorkItemsBackendNotReadyError",
+        reason: "queue_timeout",
+      });
+      listSummaries.mockRejectedValue(error);
+      listBoardColumns.mockRejectedValue(error);
+      const response = await get(
+        route === "board" ? boardGET : summariesGET,
+        `/api/v1/work/${route}?statuses=done`,
+      );
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({
+        error: "work items are temporarily unavailable; retry shortly",
+        code: "queue_timeout",
+      });
+      expect(ctx.log.info).toHaveBeenCalledTimes(1);
+      expect(ctx.log.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 503,
+          reason: "queue_timeout",
+          errorCode: "backend_unavailable",
+        }),
+        expect.anything(),
+      );
+    },
+  );
 
   it("GET /work/summaries rejects limit > 100 and defaults to 25 with pageInfo", async () => {
     const tooMany = await get(summariesGET, "/api/v1/work/summaries?limit=101");

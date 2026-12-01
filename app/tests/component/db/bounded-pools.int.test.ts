@@ -4,14 +4,16 @@
 /**
  * Module: `@tests/component/db/bounded-pools`
  * Purpose: Prove capped runtime pools preserve tenant and harness persistence progress.
- * Scope: Owns a disposable Postgres container and isolated login roles, never shared CI roles.
+ * Scope: Owns a provisioner-backed disposable database and login roles on the component Postgres cluster.
  * Invariants: Real RLS authentication; app max1; service reservation leaves query capacity.
  * Side-effects: IO (testcontainer, migrations, isolated fixture rows).
  * Links: bug.5529, app/src/adapters/server/db
  * @internal
  */
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { promisify } from "node:util";
 import {
 	createAppDbClient,
 	DrizzleExecutionRequestAdapter,
@@ -19,10 +21,6 @@ import {
 } from "@cogni/db-client";
 import { createServiceDbClient } from "@cogni/db-client/service";
 import { toUserId, userActor } from "@cogni/ids";
-import {
-	PostgreSqlContainer,
-	type StartedPostgreSqlContainer,
-} from "@testcontainers/postgresql";
 import { BASE_VALID_ENV } from "@tests/_fixtures/env/base-env";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -32,30 +30,60 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DrizzleThreadPersistenceAdapter } from "@/adapters/server/ai/thread-persistence.adapter";
 import { serverSchema } from "@/shared/env/server-env";
 
+const exec = promisify(execFile);
+const node = `pool_${randomUUID().replaceAll("-", "")}`;
+const database = `cogni_${node}`;
+const roles = {
+	app: `app_${node}`,
+	service: `service_${node}`,
+	readonly: `readonly_${node}`,
+};
+
 const poolSchema = serverSchema.pick({
 	DB_POOL_MAX: true,
 	DB_SERVICE_POOL_MAX: true,
 });
 
 describe("bounded runtime pools", () => {
-	let container: StartedPostgreSqlContainer;
 	let admin: ReturnType<typeof postgres>;
 	let app: ReturnType<typeof createAppDbClient>;
 	let service: ReturnType<typeof createServiceDbClient>;
 
 	beforeAll(async () => {
-		container = await new PostgreSqlContainer("postgres:15-alpine").start();
-		admin = postgres(container.getConnectionUri(), { max: 1 });
-		// This entire cluster belongs to this file. Do not alter the global fixture's roles.
-		await admin.unsafe(
-			"CREATE ROLE pool_app LOGIN PASSWORD 'test_app_only' CONNECTION LIMIT 2 NOSUPERUSER NOBYPASSRLS",
+		const adminUrl = process.env.TEST_POSTGRES_ADMIN_URL;
+		if (!adminUrl)
+			throw new Error(
+				"Component setup must supply its isolated Postgres admin URL",
+			);
+		admin = postgres(adminUrl, { max: 1 });
+		const url = new URL(adminUrl);
+		// Use the production provisioner before migrations. It owns public and
+		// installs service defaults FOR ROLE app_<node>, without weakening 0041.
+		await exec(
+			"bash",
+			[resolve("../infra/compose/runtime/postgres-init/provision.sh")],
+			{
+				env: {
+					PATH: process.env.PATH,
+					DB_HOST: url.hostname,
+					DB_PORT: url.port,
+					POSTGRES_ROOT_USER: url.username,
+					POSTGRES_ROOT_PASSWORD: url.password,
+					COGNI_NODE_DBS: database,
+					LITELLM_DB_NAME: `litellm_${node}`,
+					APP_DB_PASSWORD: "test_app_only",
+					APP_DB_SERVICE_PASSWORD: "test_service_only",
+					APP_DB_READONLY_USER: roles.readonly,
+					APP_DB_READONLY_PASSWORD: "test_readonly_only",
+				},
+			},
 		);
-		await admin.unsafe(
-			"CREATE ROLE pool_service LOGIN PASSWORD 'test_service_only' CONNECTION LIMIT 4 NOSUPERUSER BYPASSRLS",
-		);
-		await admin`ALTER DATABASE ${admin(container.getDatabase())} OWNER TO pool_app`;
-		const appUrl = new URL(container.getConnectionUri());
-		appUrl.username = "pool_app";
+		// Limits remain on distinct real login roles; never change shared CI roles.
+		await admin.unsafe(`ALTER ROLE ${roles.app} CONNECTION LIMIT 2;
+			ALTER ROLE ${roles.service} CONNECTION LIMIT 4`);
+		const appUrl = new URL(adminUrl);
+		appUrl.pathname = `/${database}`;
+		appUrl.username = roles.app;
 		appUrl.password = "test_app_only";
 		const migration = postgres(appUrl.toString(), { max: 1 });
 		try {
@@ -65,14 +93,8 @@ describe("bounded runtime pools", () => {
 		} finally {
 			await migration.end();
 		}
-		await admin.unsafe(
-			"GRANT USAGE ON SCHEMA public TO pool_app, pool_service",
-		);
-		await admin.unsafe(
-			"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO pool_app, pool_service",
-		);
-		const serviceUrl = new URL(container.getConnectionUri());
-		serviceUrl.username = "pool_service";
+		const serviceUrl = new URL(appUrl);
+		serviceUrl.username = roles.service;
 		serviceUrl.password = "test_service_only";
 		const limits = poolSchema.parse({});
 		app = createAppDbClient(appUrl.toString(), { max: limits.DB_POOL_MAX });
@@ -84,8 +106,14 @@ describe("bounded runtime pools", () => {
 	afterAll(async () => {
 		await app?.$client.end({ timeout: 1 });
 		await service?.$client.end({ timeout: 1 });
-		await admin?.end({ timeout: 1 });
-		await container?.stop();
+		if (admin) {
+			await admin.unsafe(`DROP DATABASE IF EXISTS ${database}`);
+			await admin.unsafe(`DROP DATABASE IF EXISTS litellm_${node}`);
+			await admin.unsafe(
+				`DROP ROLE IF EXISTS ${roles.readonly}, ${roles.service}, ${roles.app}`,
+			);
+			await admin.end({ timeout: 1 });
+		}
 	});
 
 	it("validates node policy and preserves configurable, finite factory limits", () => {
@@ -199,7 +227,7 @@ describe("bounded runtime pools", () => {
 		);
 		try {
 			const sessions =
-				await admin`select count(*)::int as count from pg_stat_activity where usename = 'pool_app'`;
+				await admin`select count(*)::int as count from pg_stat_activity where usename = ${roles.app}`;
 			expect(sessions[0]?.count).toBe(1);
 		} finally {
 			held.release();
@@ -208,11 +236,11 @@ describe("bounded runtime pools", () => {
 		const identity =
 			await app.$client`select current_user as role, current_setting('application_name') as name`;
 		expect(identity[0]).toEqual({
-			role: "pool_app",
+			role: roles.app,
 			name: "cogni_template_app",
 		});
 		const sessions =
-			await admin`select count(*)::int as count from pg_stat_activity where usename = 'pool_app'`;
+			await admin`select count(*)::int as count from pg_stat_activity where usename = ${roles.app}`;
 		expect(sessions[0]?.count).toBe(1);
 	}, 10_000);
 
@@ -220,9 +248,9 @@ describe("bounded runtime pools", () => {
 		const held = await service.$client.reserve();
 		try {
 			const rows = await service.$client`select current_user as role`;
-			expect(rows[0]?.role).toBe("pool_service");
+			expect(rows[0]?.role).toBe(roles.service);
 			const sessions =
-				await admin`select count(*)::int as count from pg_stat_activity where usename = 'pool_service'`;
+				await admin`select count(*)::int as count from pg_stat_activity where usename = ${roles.service}`;
 			expect(sessions[0]?.count).toBe(2);
 		} finally {
 			held.release();

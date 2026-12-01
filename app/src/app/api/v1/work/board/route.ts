@@ -17,13 +17,10 @@
  * @public
  */
 
-import { handleWorkBoardRequest } from "@cogni/work-items";
+import { backendUnavailableBody, handleWorkBoardRequest } from "@cogni/work-items";
 import { NextResponse } from "next/server";
 
-import {
-  listWorkBoardColumns,
-  listWorkSummaries,
-} from "@/app/_facades/work/items.server";
+import { listWorkBoardColumns, listWorkSummaries } from "@/app/_facades/work/items.server";
 import { getSessionUser } from "@/app/_lib/auth/session";
 import { wrapRouteHandlerWithLogging } from "@/bootstrap/http";
 import { EVENT_NAMES, logEvent } from "@/shared/observability";
@@ -55,6 +52,11 @@ export const GET = wrapRouteHandlerWithLogging(
       durationMs: performance.now() - startedAt,
       ...result.telemetry,
     });
+    if (result.status === 503 && result.telemetry.reason) {
+      return NextResponse.json(backendUnavailableBody(result.telemetry.reason), {
+        status: result.status,
+      });
+    }
     return result.body === null
       ? new NextResponse(null, { status: result.status })
       : NextResponse.json(result.body, { status: result.status });

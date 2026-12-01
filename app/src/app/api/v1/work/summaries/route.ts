@@ -16,7 +16,7 @@
  * @public
  */
 
-import { handleWorkSummariesRequest } from "@cogni/work-items";
+import { backendUnavailableBody, handleWorkSummariesRequest } from "@cogni/work-items";
 import { NextResponse } from "next/server";
 
 import { listWorkSummaries } from "@/app/_facades/work/items.server";
@@ -37,7 +37,10 @@ export const runtime = "nodejs";
  * authoritative; genuinely unconfigured nodes use Markdown alone.
  */
 export const GET = wrapRouteHandlerWithLogging(
-  { routeId: "work.summaries.list", auth: { mode: "required", getSessionUser } },
+  {
+    routeId: "work.summaries.list",
+    auth: { mode: "required", getSessionUser },
+  },
   async (ctx, request) => {
     const startedAt = performance.now();
     const result = await handleWorkSummariesRequest(
@@ -51,6 +54,11 @@ export const GET = wrapRouteHandlerWithLogging(
       durationMs: performance.now() - startedAt,
       ...result.telemetry,
     });
+    if (result.status === 503 && result.telemetry.reason) {
+      return NextResponse.json(backendUnavailableBody(result.telemetry.reason), {
+        status: result.status,
+      });
+    }
     return result.body === null
       ? new NextResponse(null, { status: result.status })
       : NextResponse.json(result.body, { status: result.status });
