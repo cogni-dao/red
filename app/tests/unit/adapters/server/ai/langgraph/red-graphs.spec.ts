@@ -37,10 +37,11 @@ const SCOPE = {
 } as never;
 
 describe("Red's composed catalog", () => {
-	it("lists exactly cogni, work-prioritizer and red-solver", () => {
+	it("lists exactly cogni, work-prioritizer, red-solver and the unlisted web-search probe", () => {
 		expect(Object.keys(LANGGRAPH_CATALOG).sort()).toEqual([
 			"cogni",
 			"red-solver",
+			"web-search-probe",
 			"work-prioritizer",
 		]);
 	});

@@ -402,3 +402,5 @@ export type {
   ToolImplementation,
   ToolResult,
 } from "./types";
+
+export { projectWebSearchResponse } from "./capabilities/web-search-projection";
