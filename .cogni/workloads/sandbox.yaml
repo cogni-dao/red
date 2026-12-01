@@ -1,5 +1,5 @@
 # Workload manifest (hub `workload-manifest`, task.5272): Red's code-execution sandbox (OpenSandbox execd
-# behind Caddy, services/sandbox) as its OWN lease, so a sandbox resize or re-mint never touches the app.
+# behind Caddy, the standard node-template image) as its OWN lease, so a sandbox resize or re-mint never touches the app.
 # It is a worker: the operator gives it ONLY the catalog keys whose `workloads` names `sandbox`
 # (.cogni/secrets-catalog.yaml: SANDBOX_EXECD_TOKEN, from OpenBao), never the app's database or auth secrets.
 # GH_TOKEN is not a lease secret: the app passes a 1-hour token, minted by the operator from its App
@@ -9,21 +9,23 @@
 # candidate-a `red-sandbox-test`, preview `red-sandbox-preview`), so the sandbox keeps a route on that
 # host. Execd enforces the token on every request except /version and /readyz.
 #
-# The image is digest-pinned (image "." is the app image). When services/sandbox changes, bump the digest
-# to the `ghcr.io/cogni-dao/red-sandbox:sha-<commit>` image CI built for that commit.
+# The image is node-template's standard sandbox (execd, Node 22, pnpm, gh), pinned by digest: a worker's
+# `image: .` would resolve to the app image. The digest equals node-template main's
+# .cogni/workloads/sandbox.yaml and services/sandbox/Dockerfile here; bump all three together, never to a
+# node-built red-sandbox digest.
 apiVersion: score.dev/v1b1
 metadata:
   name: sandbox
   annotations:
     cogni.dev/exclusive: "false"
-    cogni.dev/ephemeral-storage: 5Gi
+    cogni.dev/ephemeral-storage: 10Gi
 containers:
   sandbox:
-    image: ghcr.io/cogni-dao/red-sandbox@sha256:34118061741a75bd08b134cfd8a1614044ec8460a198ddd81bb2ddb52cdbebc0
+    image: ghcr.io/cogni-dao/node-template-sandbox@sha256:2be482af45e49673b7fc42973cf8408d7497750593ef5153d4919092a1b4834e
     resources:
       requests:
-        cpu: "1"
-        memory: 1024Mi
+        cpu: "2"
+        memory: 4096Mi
     variables:
       GIT_AUTHOR_NAME: red AI
       GIT_AUTHOR_EMAIL: red@ai.cognidao.org
