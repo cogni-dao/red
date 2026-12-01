@@ -38,7 +38,7 @@
     "@cogni/ai-core": "workspace:*",
     "@cogni/ai-tools": "https://github.com/cogni-dao/node-template/releases/download/ai-tools-v0.16.0/cogni-dao-ai-tools-0.16.0.tgz",
     "@cogni/red-ai-tools": "workspace:@cogni/ai-tools@*",
-    "@cogni/shared-langgraph-graphs": "https://github.com/cogni-dao/node-template/releases/download/langgraph-graphs-v0.12.0/cogni-dao-langgraph-graphs-0.12.0.tgz",
+    "@cogni/shared-langgraph-graphs": "https://github.com/cogni-dao/node-template/releases/download/langgraph-graphs-v0.13.0/cogni-dao-langgraph-graphs-0.13.0.tgz",
     "@langchain/core": "1.2.14",
     "@langchain/langgraph": "1.4.10",
     "@langchain/mcp-adapters": "^1.1.3",
