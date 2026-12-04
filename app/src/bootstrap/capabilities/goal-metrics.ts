@@ -13,6 +13,7 @@ import {
 } from "@cogni-dao/metrics/knowledge";
 import { createKnowledgeUsageCalculator } from "@cogni-dao/metrics/usage";
 import type { Sql } from "postgres";
+import type { MetricsQueryPort } from "@/ports";
 import { getNodeId } from "@/shared/config";
 
 export { createGoalProgressReader, createGoalSource };
@@ -22,10 +23,15 @@ export function createGoalMetrics(deps: {
 	observationsSql: Sql;
 	environment: string;
 	log(event: object): void;
+	/** Read by `http.requests@1`; absent reads unknown (`prometheus:not_configured`). */
+	metricsQuery?: MetricsQueryPort;
 }) {
+	const { metricsQuery, ...rest } = deps;
 	return createPublishedGoalMetrics({
-		...deps,
+		...rest,
 		node: getNodeId(),
+		// The operator lane scrape labels every series with node and env; the package adds both matchers.
+		...(metricsQuery ? { prometheus: { query: metricsQuery } } : {}),
 		nodeCalculators: [createKnowledgeUsageCalculator(deps.observationsSql)],
 	});
 }
