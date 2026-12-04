@@ -998,6 +998,7 @@ function createContainer(): Container {
 			environment: env.DEPLOY_ENVIRONMENT ?? "unknown",
 			// Compute receipts and skipped invalid definitions must reach Loki.
 			log: (event) => log.info(event, "metric.event"),
+			metricsQuery,
 		});
 		knowledgeCapability = createKnowledgeCapability(knowledgePort);
 		const listGoals =
