@@ -5,7 +5,7 @@
  * Module: `@app/(app)/work/market/page`
  * Purpose: Red's security market board for signed-in humans: consented, rewarded tickets ranked by value, with how to claim.
  * Scope: Server auth gate plus one bounded board read; renders the same order as `GET /api/v1/work/market`.
- * Invariants: Protected route; a failed read renders an unavailable notice, never a 500.
+ * Invariants: Protected route; a failed read renders an unavailable notice, never a 500, and logs "market board read failed" at error level.
  * Side-effects: IO (Doltgres read via the market facade)
  * Links: app/src/app/_facades/work/market.server.ts, https://red.cognidao.org/knowledge/red-security-market-design, task.0027
  * @public
@@ -29,6 +29,9 @@ import {
 	TableRow,
 } from "@/components";
 import { getServerSessionUser } from "@/lib/auth/server";
+import { makeLogger } from "@/shared/observability";
+
+const logger = makeLogger({ component: "WorkMarketPage" });
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,7 +45,11 @@ export default async function WorkMarketPage() {
 	let board: MarketBoardRead | null = null;
 	try {
 		board = await listMarketBoard();
-	} catch {
+	} catch (error) {
+		logger.error(
+			{ page: "/work/market", err: error },
+			"market board read failed",
+		);
 		board = null;
 	}
 

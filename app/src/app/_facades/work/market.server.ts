@@ -7,6 +7,7 @@
  * Scope: One bounded summary read through the work facade, then the pure market ranker.
  * Invariants:
  *   - BOUNDED_READ: one summary page of at most WORK_SUMMARY_PAGE_MAX open `market` items; `truncated` reports more.
+ *   - VALUE_NEUTRAL_PAGE: the page is read oldest first (createdAt asc), never by rankScore, so ease never decides which tickets fall off a truncated page.
  *   - OPEN_ONLY: done and cancelled items never list.
  *   - CONSUME_NOT_FORK: the published summary read owns storage and label filtering.
  * Side-effects: IO (Doltgres read via the work facade)
@@ -47,6 +48,8 @@ export async function listMarketBoard(options?: {
 			labels: [MARKET_LABEL],
 			statuses: [...MARKET_OPEN_STATUSES],
 			limit: WORK_SUMMARY_PAGE_MAX,
+			sortBy: "createdAt",
+			sortDirection: "asc",
 		},
 		options?.signal ? { signal: options.signal } : undefined,
 	);

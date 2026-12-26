@@ -8,7 +8,7 @@
  * Invariants:
  *   - AUTH_VIA_GETSESSIONUSER: any signed-in human or registered agent may read the board.
  *   - CONSENT_OR_UNLISTED, VALUE_NOT_READINESS (see `@features/market/services/rank`).
- *   - TYPED_ERRORS: backend unavailable or busy → 503; anything else → 500.
+ *   - TYPED_ERRORS: backend unavailable or busy → 503; client abort → 499; anything else → 500.
  * Observability: `work.items.list_complete` with routeId `work.market.list`, `listedCount`, `unlistedCount`, `truncated`, `durationMs`.
  * Side-effects: IO (HTTP response, Doltgres read via the facade)
  * Links: https://red.cognidao.org/knowledge/red-security-market-design, task.0027
@@ -43,6 +43,9 @@ export const GET = wrapRouteHandlerWithLogging(
 			});
 			return NextResponse.json(board);
 		} catch (e) {
+			if (request.signal.aborted) {
+				return new NextResponse(null, { status: 499 });
+			}
 			if (
 				e instanceof WorkItemsBackendNotReadyError ||
 				(e as Error)?.name === "WorkItemsCapacityError"
