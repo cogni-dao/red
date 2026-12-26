@@ -34,6 +34,11 @@ import {
 } from "@cogni/agent-grants/http";
 import { CORE_TOOL_BUNDLE, ROUTE_TWIN_CONTRACTS } from "@cogni/ai-tools";
 import {
+	CORE_MCP_READ_TOOL_NAMES,
+	MCP_WRITE_TOOL_AUTHORITY,
+	WEBMCP_TOOL_NAMES,
+} from "@cogni-dao/node-mcp";
+import {
 	confirmAgentCredentialOperation,
 	creditsSummaryOperation,
 	knowledgeHistoryOperation,
@@ -130,11 +135,27 @@ export async function GET(request: Request) {
 			workItemHeartbeat: `${origin}/api/v1/work/items/{id}/heartbeat`,
 			workItemCoordination: `${origin}/api/v1/work/items/{id}/coordination`,
 			workItemArtifacts: `${origin}/api/v1/work/items/{id}/artifacts`,
+			workItemHistory: `${origin}/api/v1/work/items/{id}/history`,
+			// Stateless Streamable HTTP MCP (@cogni-dao/node-mcp); the same bearer key or session.
+			mcp: `${origin}/api/v1/mcp`,
 		},
 		// Scopes an outside agent can ask for (requestPermission). Derived from the declarations, not listed here.
 		permissions,
 		permissionsHow:
 			"Ask with requestPermission. The answer carries approvalUrl: one link, one-time, 24 hours. Give it to the person who decides: a node admin for a node permission, the account owner for an account permission (signed in, on their profile). A person who is signed out signs in first, then opens the link again (the link is a URL fragment and does not survive the sign-in redirect). Poll listMyPermissions for the state.",
+		mcp: {
+			endpoint: `${origin}/api/v1/mcp`,
+			transport: "streamable-http",
+			stateless: true,
+			auth: { type: "bearer" },
+			readTools: CORE_MCP_READ_TOOL_NAMES,
+			// Each write tool runs authorizeRoute on the capability named here; ask for its scope with requestPermission.
+			writeTools: MCP_WRITE_TOOL_AUTHORITY,
+			browser: {
+				api: "document.modelContext ?? navigator.modelContext",
+				tools: WEBMCP_TOOL_NAMES,
+			},
+		},
 		actions: {
 			register: {
 				method: "POST",
@@ -247,7 +268,7 @@ export async function GET(request: Request) {
 			},
 			releaseWorkItem: {
 				method: "DELETE",
-				endpoint: `${origin}/api/v1/work/items/{id}/claims?runId={runId}`,
+				endpoint: `${origin}/api/v1/work/items/{id}/claims?runId={runId}&leaseToken={leaseToken}`,
 				auth: { type: "bearer" },
 				inputSchema: z.toJSONSchema(workItemsReleaseOperation.input),
 				outputSchema: z.toJSONSchema(workItemsReleaseOperation.output),

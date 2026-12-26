@@ -19,11 +19,10 @@ import {
   workItemsGetOperation,
   workItemsPatchOperation,
 } from "@cogni/node-contracts";
-import { handleWorkItemPatch } from "@cogni/work-items";
+import { handleWorkItemPatch, routeAttribution } from "@cogni/work-items";
 import { NextResponse } from "next/server";
 
 import {
-  deleteWorkItem,
   getWorkItem,
   patchWorkItem,
   WorkItemForbiddenError,
@@ -109,14 +108,20 @@ export const PATCH = wrapRouteHandlerWithLogging<{
 
     const { id } = await context.params;
     // The package owns parse, refusals and the one terminal event (bug.0063); this route keeps auth, the actor and node errors.
+    const attribution = routeAttribution(sessionUser.id);
     const result = await handleWorkItemPatch(id, {
       readJson: () => request.json(),
       parse: (body) => workItemsPatchOperation.input.safeParse(body),
       write: (input) =>
-        patchWorkItem(input, {
-          id: sessionUser.id,
-          walletAddress: sessionUser.walletAddress,
-        }),
+        patchWorkItem(
+          input,
+          {
+            id: sessionUser.id,
+            walletAddress: sessionUser.walletAddress,
+          },
+          attribution
+        ),
+      attribution,
       toBody: (patched) => workItemsPatchOperation.output.parse(patched),
       mapNodeError: (e) => {
         if (e instanceof WorkItemNotFoundError)
@@ -151,25 +156,18 @@ export const PATCH = wrapRouteHandlerWithLogging<{
   }
 );
 
-/**
- * DELETE /api/v1/work/items/:id — Hard-delete a work item from Doltgres.
- *
- * The deletion is captured as a dolt_log commit; recovery via dolt_revert
- * remains available. Idempotent at the contract level: a missing id returns 404,
- * not 500. Returns `{id, deleted: true}` on success.
- */
+/** Retired hard-delete: preserve versioned identity and provenance. */
 export const DELETE = wrapRouteHandlerWithLogging<{
   params: Promise<{ id: string }>;
 }>(
   { routeId: "work.items.delete", auth: { mode: "required", getSessionUser } },
-  async (ctx, _request, sessionUser, context) => {
+  async (_ctx, _request, sessionUser, context) => {
     if (!context) throw new Error("context required for dynamic routes");
     if (!sessionUser) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
 
     const { id } = await context.params;
-
     const inputParse = workItemsDeleteOperation.input.safeParse({ id });
     if (!inputParse.success) {
       return NextResponse.json(
@@ -178,28 +176,13 @@ export const DELETE = wrapRouteHandlerWithLogging<{
       );
     }
 
-    try {
-      const deleted = await deleteWorkItem(id, {
-        id: sessionUser.id,
-      });
-      if (!deleted) {
-        return NextResponse.json(
-          { error: `Work item not found: ${id}` },
-          { status: 404 }
-        );
-      }
-      ctx.log.info({ workItemId: id }, "work.items.delete_success");
-      return NextResponse.json(
-        workItemsDeleteOperation.output.parse({ id, deleted: true })
-      );
-    } catch (e) {
-      if (e instanceof WorkItemForbiddenError) {
-        return NextResponse.json({ error: e.message }, { status: 403 });
-      }
-      if (e instanceof WorkItemsBackendNotReadyError) {
-        return NextResponse.json({ error: e.message }, { status: 503 });
-      }
-      throw e;
-    }
+    return NextResponse.json(
+      workItemsDeleteOperation.output.parse({
+        error: "work_item_deletion_retired",
+        message:
+          "PATCH status=cancelled to preserve work-item identity and provenance",
+      }),
+      { status: 410 }
+    );
   }
 );

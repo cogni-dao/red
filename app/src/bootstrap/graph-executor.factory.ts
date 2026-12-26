@@ -55,7 +55,7 @@ import {
 	createScheduleManageImplementation,
 	scheduleListContract,
 	scheduleManageContract,
-} from "@cogni/shared-ai-tools";
+} from "@cogni-dao/ai-tools";
 import { trace } from "@opentelemetry/api";
 import {
 	type CompletionStreamFn,

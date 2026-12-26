@@ -196,7 +196,7 @@ import {
   createWorkItemQueryImplementation,
   type KnowledgeCapability,
   type WorkItemCapability,
-} from "@cogni/shared-ai-tools";
+} from "@cogni-dao/ai-tools";
 // Consumer conformance uses actual release imports, never a copied shared implementation.
 // These examples intentionally await immutable release installation before execution.
 import { toWorkItemDto, toWorkItemId, type WorkItem } from "@cogni/work-items";

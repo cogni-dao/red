@@ -18,7 +18,7 @@ import type {
   AccountCreditsCapability,
   KnowledgeCapability,
   WorkItemCapability,
-} from "@cogni/shared-ai-tools";
+} from "@cogni-dao/ai-tools";
 import {
   ACCOUNT_CREDITS_READ_NAME,
   createAccountCreditsReadImplementation,
@@ -28,7 +28,7 @@ import {
   createWorkItemQueryImplementation,
   createWorkItemReadImplementation,
   WORK_ITEM_READ_NAME,
-} from "@cogni/shared-ai-tools";
+} from "@cogni-dao/ai-tools";
 
 import type {
   EdoCapability,

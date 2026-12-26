@@ -39,11 +39,13 @@ import { createTigerBeetleAdapter } from "@cogni/financial-ledger/adapters";
 import type { UserId } from "@cogni/ids";
 import { toUserId, userActor } from "@cogni/ids";
 import {
+	bindEdoToolCapability,
 	type ContributionService,
 	createContributionService,
 	createEdoCapability,
 	createKnowledgeCapability,
 	defaultCanMergeKnowledge,
+	type EdoCapability as EdoWriteCapability,
 	type KnowledgeStorePort,
 	type NodeAdminAuthority,
 	shapeGate,
@@ -62,7 +64,6 @@ import {
 import { parseMcpConfigFromEnv } from "@cogni/langgraph-graphs";
 import {
 	COGNI_SYSTEM_PRINCIPAL_USER_ID,
-	EVENT_NAMES,
 	initAnalytics,
 	shutdownAnalytics,
 } from "@cogni/node-shared";
@@ -75,14 +76,18 @@ import { PrivyOperatorWalletAdapter } from "@cogni/operator-wallet/adapters/priv
 import type { ScheduleControlPort } from "@cogni/scheduler-core";
 import type { ScheduleRunReader } from "@cogni/scheduling";
 import { PostgresScheduleRunReader } from "@cogni/scheduling/adapters/postgres";
-import type { KnowledgeCapability } from "@cogni/shared-ai-tools";
+import type { KnowledgeCapability } from "@cogni-dao/ai-tools";
 import type {
 	WorkItemArtifactDeps,
 	WorkItemQueryPort,
 } from "@cogni/work-items";
-import { DoltgresWorkItemAdapter } from "@cogni/work-items/adapters/doltgres";
+import {
+	createWorkItemWriters,
+	withWorkItemLeases,
+} from "@cogni/work-items";
+import { createDoltgresWorkItemStore } from "@cogni/work-items/adapters/doltgres";
+import { PostgresWorkItemLeaseAdapter } from "@cogni/work-items/adapters/postgres";
 import { MarkdownWorkItemAdapter } from "@cogni/work-items/markdown";
-import { DoltgresWorkItemAdapter as LegacyWorkItemAdapter } from "@cogni/work-items-legacy/adapters/doltgres";
 import {
 	type GoalsProgress,
 	KpiBindingsSchema,
@@ -178,7 +183,10 @@ import { createScheduleCapability } from "@/bootstrap/capabilities/schedule";
 import { stubVcsCapability } from "@/bootstrap/capabilities/vcs";
 import { createWebSearchCapability } from "@/bootstrap/capabilities/web-search";
 import { createWorkItemCapability } from "@/bootstrap/capabilities/work-item";
-import { composeWorkItemContent } from "@/bootstrap/capabilities/work-item-composition";
+import { withHistoryActorKinds } from "@/bootstrap/history-actor-kind";
+import { getCurrentTraceId } from "@/bootstrap/otel";
+import { runAttribution } from "@/bootstrap/run-attribution";
+import { EVENT_NAMES } from "@/shared/observability";
 import { createMoveMetricPorts } from "@/bootstrap/capabilities/work-item-moves";
 import {
 	createPrFactsPort,
@@ -315,7 +323,7 @@ export interface Container {
 	/** Direct knowledge store port — exposed for the cookie-only browse endpoint. Undefined when DOLTGRES_URL is unset. */
 	knowledgeStorePort: KnowledgeStorePort | undefined;
 	/** EDO hypothesis-loop capability for the langgraph tool bindings AND the bearer-auth REST routes under /api/v1/edo. Always present (stubs throw when DOLTGRES_URL is unset). */
-	edoCapability: EdoCapability;
+	edoCapability: EdoWriteCapability;
 	/** Thread persistence scoped to a user (RLS enforced) */
 	threadPersistenceForUser(userId: UserId): ThreadPersistencePort;
 	/** Governance status queries (system tenant scope) */
@@ -782,6 +790,13 @@ function createContainer(): Container {
 		() => goalMetrics,
 		() => knowledgeStorePort,
 	);
+	const workItemWriters = createWorkItemWriters({
+		log,
+		scope: getExecutionScope,
+		traceId: getCurrentTraceId,
+		store: () => doltgresWorkItems,
+		artifacts: () => workItemArtifacts,
+	});
 	const workItemCapability = createWorkItemCapability({
 		workItemQuery: workItemAdapter,
 		workItemCommand: workItemAdapter,
@@ -790,20 +805,11 @@ function createContainer(): Container {
 		links: createCitationLinksPort(() => knowledgeStorePort),
 		log: (event) => log.warn(event, "work.items.envelope_degraded"),
 		backlogReader: {
-			get: (id) => doltgresWorkItems.get(id),
 			list: (query) => doltgresWorkItems.list(query),
 		},
-		backlogWriter: {
-			patch: (input, principal) => doltgresWorkItems.patch(input, principal),
-			principalId: () => {
-				const actor = getExecutionScope().actorUserId;
-				if (!actor)
-					throw new Error(
-						"WorkItemCapability: authenticated execution actor required",
-					);
-				return actor;
-			},
-		},
+		backlogWriter: workItemWriters.backlogWriter,
+		history: () => doltgresWorkItems,
+		artifacts: workItemWriters.artifacts,
 	});
 
 	// ScheduleCapability for AI tools (reads actorUserId from ALS at invocation time)
@@ -824,7 +830,7 @@ function createContainer(): Container {
 
 	// KnowledgeCapability + EdoCapability for AI tools (require DOLTGRES_URL)
 	let knowledgeCapability: KnowledgeCapability;
-	let edoCapability: EdoCapability;
+	let edoCapability: EdoWriteCapability;
 	let knowledgeContributionService: ContributionService | undefined;
 	let goalMetrics: MetricService | undefined;
 	// The repo-spec roster: handed only to the agent authority, which asks it per bound wallet inside `adminCheck` (ONE_ADMIN_CHECK).
@@ -887,12 +893,6 @@ function createContainer(): Container {
 		const workItemsClient = createWorkItemsClient();
 		// Node stores start their allocator at 1; operator alone reserves the
 		// imported legacy range below 5000.
-		const createLegacyWorkItemsClient = () =>
-			buildDoltgresClient({
-				connectionString: env.DOLTGRES_URL as string,
-				applicationName: `cogni_work_items_v1_${env.SERVICE_NAME ?? "app"}`,
-				max: 1,
-			});
 		const createWorkItemsReadClient = () =>
 			buildDoltgresClient({
 				connectionString: env.DOLTGRES_URL as string,
@@ -921,8 +921,8 @@ function createContainer(): Container {
 				"WORK_ITEMS_PR_REPO entries that are not owner/repo were ignored",
 			);
 		}
-		doltgresWorkItems = composeWorkItemContent(
-			new DoltgresWorkItemAdapter(workItemsClient, {
+		doltgresWorkItems = withWorkItemLeases(
+			createDoltgresWorkItemStore(workItemsClient, {
 				writerLockProtocol: "bridge",
 				logger: log,
 				recreateClient: createWorkItemsClient,
@@ -943,10 +943,30 @@ function createContainer(): Container {
 					? { hubOrigin: new URL(env.APP_BASE_URL).origin }
 					: {}),
 			}),
-			new LegacyWorkItemAdapter(createLegacyWorkItemsClient(), {
-				logger: log,
-				recreateClient: createLegacyWorkItemsClient,
-			}),
+			new PostgresWorkItemLeaseAdapter(serviceDb.$client, { logger: log }),
+		);
+		doltgresWorkItems = withHistoryActorKinds(
+			doltgresWorkItems,
+			(userId) => agentAuthority.principalClass(userId),
+			(error) =>
+				log.warn(
+					{
+						event: EVENT_NAMES.WORK_ITEMS_HISTORY_ACTOR_KIND_UNAVAILABLE,
+						errorName: (error as Error | undefined)?.name,
+					},
+					EVENT_NAMES.WORK_ITEMS_HISTORY_ACTOR_KIND_UNAVAILABLE,
+				),
+			(counts) => {
+				const runId = findExecutionScope()?.runId;
+				log.info(
+					{
+						event: EVENT_NAMES.WORK_ITEMS_HISTORY_ACTOR_KINDS,
+						...counts,
+						...(runId ? { runId } : {}),
+					},
+					EVENT_NAMES.WORK_ITEMS_HISTORY_ACTOR_KINDS,
+				);
+			},
 		);
 		// story.0061: a successful patch also records the (atom, item) pairs it cites; the route and the agent tool share
 		// this patch, and the record never fails or delays it.
@@ -955,8 +975,8 @@ function createContainer(): Container {
 			const leased = doltgresWorkItems;
 			doltgresWorkItems = {
 				...leased,
-				async patch(input, principalId) {
-					const item = await leased.patch(input, principalId);
+				async patch(input, attribution) {
+					const item = await leased.patch(input, attribution);
 					if (input.cites?.length) {
 						citePairs.record(item.id, item.revision, input.cites);
 					}
@@ -1068,7 +1088,6 @@ function createContainer(): Container {
 		knowledgeContributionService = createContributionService({
 			port: contributionPort,
 			canMergeKnowledge: defaultCanMergeKnowledge,
-			rateLimit: { maxOpenPerPrincipal: 10 },
 			// v0 write-pipeline: shape gate only on the contribution path.
 			// Provenance is stamped by the adapter (`source_type='external'`,
 			// `source_ref='contribution:<id>:<seq>'`), so the provenance gate is
@@ -1118,10 +1137,14 @@ function createContainer(): Container {
 	}
 
 	// ToolSource with real implementations (per CAPABILITY_INJECTION)
+	const edoToolCapability: EdoCapability = bindEdoToolCapability(
+		edoCapability,
+		runAttribution,
+	);
 	const toolBindings = createToolBindings({
 		nodePublicOrigin: env.APP_BASE_URL,
 		knowledgeCapability,
-		edoCapability,
+		edoCapability: edoToolCapability,
 		metricsCapability,
 		webSearchCapability,
 		repoCapability,

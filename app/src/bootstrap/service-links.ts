@@ -24,7 +24,7 @@ import {
 	RemoteKnowledgeError,
 	type RemoteKnowledgeCapability,
 	type RemoteKnowledgeTarget,
-} from "@cogni/shared-ai-tools";
+} from "@cogni-dao/ai-tools";
 import type { ServiceAssertionSigner } from "@cogni/agent-grants/service-auth";
 import type { Logger } from "pino";
 import { EVENT_NAMES } from "@/shared/observability";

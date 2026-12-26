@@ -175,7 +175,7 @@ export {
   sandboxShellBoundTool,
   sandboxShellContract,
   sandboxShellUnavailableImplementation,
-} from "@cogni/shared-ai-tools";
+} from "@cogni-dao/ai-tools";
 export {
   createKnowledgeReadImplementation,
   KNOWLEDGE_READ_NAME,
@@ -393,7 +393,7 @@ export {
   workItemQueryStubImplementation,
 } from "./tools/work-item-query";
 // The work item read tool is the released shared one; only its id constant is re-exported for graph tool lists.
-export { WORK_ITEM_READ_NAME } from "@cogni/shared-ai-tools";
+export { WORK_ITEM_READ_NAME } from "@cogni-dao/ai-tools";
 // Tool types
 export type {
   BoundTool,

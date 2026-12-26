@@ -5,5 +5,5 @@
 export type {
   ToToolSpecResult,
   ToToolSpecsResult,
-} from "@cogni/shared-ai-tools";
-export { toToolSpec, toToolSpecs } from "@cogni/shared-ai-tools";
+} from "@cogni-dao/ai-tools";
+export { toToolSpec, toToolSpecs } from "@cogni-dao/ai-tools";
