@@ -43,7 +43,6 @@ import {
   EntryUnresolvedError,
   composeItemEnvelope,
   judgeMoveSummaries,
-  routeAttribution,
   toWorkItemDto,
   toWorkItemId,
   toWorkItemsCreateInput,
@@ -590,21 +589,6 @@ export async function patchWorkItem(
     );
     if (!patched) throw new WorkItemNotFoundError(input.id);
     return await withMoveReadings(toDto(patched));
-  } catch (e) {
-    rethrowBackendError(e);
-  }
-}
-
-export async function deleteWorkItem(
-  id: string,
-  sessionUser: { id: string }
-): Promise<boolean> {
-  const container = getContainer();
-  try {
-    return await container.doltgresWorkItems.delete(
-      toWorkItemId(id),
-      routeAttribution(sessionUser.id)
-    );
   } catch (e) {
     rethrowBackendError(e);
   }

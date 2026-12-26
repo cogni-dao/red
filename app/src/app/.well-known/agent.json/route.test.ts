@@ -66,7 +66,11 @@ describe("GET /.well-known/agent.json", () => {
       auth: { type: "bearer" },
     });
     expect(body.actions.heartbeatWorkItem.method).toBe("POST");
-    expect(body.actions.releaseWorkItem.method).toBe("DELETE");
+    expect(body.actions.releaseWorkItem).toMatchObject({
+      method: "DELETE",
+      endpoint:
+        "https://node.example/api/v1/work/items/{id}/claims?runId={runId}&leaseToken={leaseToken}",
+    });
     expect(body.actions.getWorkItemCoordination.method).toBe("GET");
     expect(body.actions.getWorkItemHistory).toMatchObject({
       method: "GET",
