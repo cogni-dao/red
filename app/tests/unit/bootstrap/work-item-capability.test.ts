@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Cogni-DAO
 
 import { describe, expect, it, vi } from "vitest";
-import type { WorkItem, WorkItemsContentPort } from "@cogni/work-items";
+import type { WorkItem } from "@cogni/work-items";
 import { toWorkItemId, rankScore } from "@cogni/work-items";
+import type { WorkItemsDoltgresPort } from "@cogni/work-items/adapters/doltgres";
 import { createWorkItemCapability } from "../../../src/bootstrap/capabilities/work-item";
 const scores = {
   goal: { v: 3 },
@@ -42,8 +43,11 @@ describe("RED live score writer", () => {
         list: vi.fn().mockResolvedValue({ items: [item] }),
       },
       backlogWriter: {
-        patch: patch as WorkItemsContentPort["patch"],
-        principalId: () => actor,
+        store: { patch: patch as WorkItemsDoltgresPort["patch"] },
+        attribution: () => {
+          if (!actor) throw new Error("authenticated actor required");
+          return { actor };
+        },
       },
     });
     const input = {
@@ -56,8 +60,8 @@ describe("RED live score writer", () => {
     actor = "actor-b";
     const result = await capability.patch(input);
     expect(patch.mock.calls.map((call) => call[1])).toEqual([
-      "actor-a",
-      "actor-b",
+      { actor: "actor-a" },
+      { actor: "actor-b" },
     ]);
     expect(result.scores).toEqual(scores);
     expect(result.rankScore).toBe(rankScore(scores));
@@ -85,8 +89,8 @@ describe("RED live score writer", () => {
       workItemQuery: {} as never,
       workItemCommand: {} as never,
       backlogWriter: {
-        patch: patch as WorkItemsContentPort["patch"],
-        principalId: () => "actor-a",
+        store: { patch: patch as WorkItemsDoltgresPort["patch"] },
+        attribution: () => ({ actor: "actor-a" }),
       },
     });
     const cites = [{ id: "change-history-design" }];
@@ -103,7 +107,7 @@ describe("RED live score writer", () => {
         cites,
         set: { rank: 2 },
       },
-      "actor-a"
+      { actor: "actor-a" }
     );
   });
   it("forwards mixed triage plus foreign content unchanged and preserves the package ownership denial", async () => {
@@ -115,7 +119,10 @@ describe("RED live score writer", () => {
     const capability = createWorkItemCapability({
       workItemQuery: {} as never,
       workItemCommand: {} as never,
-      backlogWriter: { patch, principalId: () => "foreign-creator" },
+      backlogWriter: {
+        store: { patch },
+        attribution: () => ({ actor: "foreign-creator" }),
+      },
     });
     const input = {
       id: item.id,
@@ -124,6 +131,6 @@ describe("RED live score writer", () => {
       set: { scores, summary: "foreign content" },
     };
     await expect(capability.patch(input)).rejects.toBe(denied);
-    expect(patch).toHaveBeenCalledWith(input, "foreign-creator");
+    expect(patch).toHaveBeenCalledWith(input, { actor: "foreign-creator" });
   });
 });
