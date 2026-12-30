@@ -42,6 +42,9 @@ export const EVENT_NAMES = {
 	// A citing patch's (atom, item) pairs recorded, or not recorded (story.0061): counts and reason only.
 	KNOWLEDGE_CITE_PAIRS_RECORDED: "knowledge.cite_pairs_recorded",
 	KNOWLEDGE_CITE_PAIRS_WRITE_FAILED: "knowledge.cite_pairs_write_failed",
+	KNOWLEDGE_CONTRIBUTIONS_DIFF_PARITY: "knowledge.contributions.diff_parity",
+	KNOWLEDGE_CONTRIBUTIONS_DIFF_PARITY_FAILED:
+		"knowledge.contributions.diff_parity_failed",
 	// AI Domain - Server
 	AI_COMPLETION: "ai.completion",
 	AI_LLM_CALL: "ai.llm_call",
@@ -238,6 +241,10 @@ export const EVENT_NAMES = {
 	SERVICE_AUTH_REJECTED: "service_auth.rejected",
 	/** The signing key could not be used (partly configured, unusable, or a public key that is not the private key's): reason only, never the key. */
 	SERVICE_AUTH_SIGNER_UNAVAILABLE: "service_auth.signer_unavailable",
+	/** An org was created or found for an owner source (story.0038): orgUserId, sourceRef. */
+	ORG_ENSURED: "org.ensured",
+	/** One line per act on an org account (task.0181): act, orgUserId, actor. Owned by `@cogni/agent-grants/host`. */
+	ORG_ACT: "org.act",
 	/** A payer binding was turned On by an owner of the account (story.0038): subject, billingAccountId, approvedBy. */
 	PAYER_BOUND: "payer.bound",
 	/** A payer binding ended, Off or dismissed (story.0038): subject, billingAccountId, revokedBy. */

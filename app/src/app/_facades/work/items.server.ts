@@ -29,10 +29,13 @@ import type {
   WorkBoardColumnPages,
   WorkItem,
   WorkItemId,
+  WorkItemLease,
   WorkItemScoresIssue,
   WorkSummaryReadOptions,
+  WriteAttribution,
 } from "@cogni/work-items";
 import {
+  backendUnavailableReason,
   ChangeReasonInvalidError,
   CitesInvalidError,
   CitesUnsupportedError,
@@ -44,6 +47,7 @@ import {
   toWorkItemId,
   toWorkItemsCreateInput,
   toWorkItemsPatchInput,
+  type WorkItemsBusyReason,
 } from "@cogni/work-items";
 
 import {
@@ -139,7 +143,10 @@ export class WorkItemLeaseConflictError extends Error {
 }
 
 export class WorkItemsBackendNotReadyError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly reason: WorkItemsBusyReason
+  ) {
     super(message);
     this.name = "WorkItemsBackendNotReadyError";
   }
@@ -308,7 +315,10 @@ function rethrowBackendError(error: unknown): never {
     (error as Error)?.name === "WorkItemsBusyError" ||
     (error as Error)?.name === "DoltMergeOutcomeUnknownError"
   ) {
-    throw new WorkItemsBackendNotReadyError(message);
+    throw new WorkItemsBackendNotReadyError(
+      message,
+      backendUnavailableReason(error) ?? "capacity_held"
+    );
   }
   if ((error as Error)?.name === "WorkItemAuthorizationError") {
     const id = (error as { id?: string }).id ?? "unknown";
@@ -549,14 +559,15 @@ export async function getWorkItem(
 
 export async function createWorkItem(
   input: ContractCreateInput,
-  sessionUser: WorkItemActor
+  sessionUser: WorkItemActor,
+  attribution: WriteAttribution
 ): Promise<WorkItemDto> {
   await assertPriorityAuthority(input.priority, sessionUser);
   const container = getContainer();
   try {
     const created = await container.doltgresWorkItems.create(
       toWorkItemsCreateInput(input),
-      sessionUser.id
+      attribution
     );
     return await withMoveReadings(toDto(created));
   } catch (e) {
@@ -566,32 +577,18 @@ export async function createWorkItem(
 
 export async function patchWorkItem(
   input: ContractPatchInput,
-  sessionUser: WorkItemActor
+  sessionUser: WorkItemActor,
+  attribution: WriteAttribution
 ): Promise<WorkItemDto> {
   await assertPriorityAuthority(input.set.priority, sessionUser);
   const container = getContainer();
   try {
     const patched = await container.doltgresWorkItems.patch(
       toWorkItemsPatchInput(input),
-      sessionUser.id
+      attribution
     );
     if (!patched) throw new WorkItemNotFoundError(input.id);
     return await withMoveReadings(toDto(patched));
-  } catch (e) {
-    rethrowBackendError(e);
-  }
-}
-
-export async function deleteWorkItem(
-  id: string,
-  sessionUser: { id: string }
-): Promise<boolean> {
-  const container = getContainer();
-  try {
-    return await container.doltgresWorkItems.delete(
-      toWorkItemId(id),
-      sessionUser.id
-    );
   } catch (e) {
     rethrowBackendError(e);
   }
@@ -602,16 +599,15 @@ export async function claimWorkItem(input: {
   runId: string;
   command: string;
   principalId: string;
-}): Promise<WorkItemDto> {
+}): Promise<WorkItemLease> {
   const container = getContainer();
   try {
-    const item = await container.doltgresWorkItems.claim({
+    return await container.doltgresWorkItems.claim({
       id: toWorkItemId(input.id),
       runId: input.runId,
       command: input.command,
       principalId: input.principalId,
     });
-    return toDto(item);
   } catch (error) {
     rethrowBackendError(error);
   }
@@ -620,16 +616,17 @@ export async function claimWorkItem(input: {
 export async function releaseWorkItem(input: {
   id: string;
   runId: string;
+  leaseToken: string;
   principalId: string;
-}): Promise<WorkItemDto> {
+}): Promise<WorkItemLease> {
   const container = getContainer();
   try {
-    const item = await container.doltgresWorkItems.release({
+    return await container.doltgresWorkItems.release({
       id: toWorkItemId(input.id),
       runId: input.runId,
+      leaseToken: input.leaseToken,
       principalId: input.principalId,
     });
-    return toDto(item);
   } catch (error) {
     rethrowBackendError(error);
   }
@@ -638,18 +635,19 @@ export async function releaseWorkItem(input: {
 export async function heartbeatWorkItem(input: {
   id: string;
   runId: string;
+  leaseToken: string;
   command?: string;
   principalId: string;
-}): Promise<WorkItemDto> {
+}): Promise<WorkItemLease> {
   const container = getContainer();
   try {
-    const item = await container.doltgresWorkItems.heartbeat({
+    return await container.doltgresWorkItems.heartbeat({
       id: toWorkItemId(input.id),
       runId: input.runId,
+      leaseToken: input.leaseToken,
       ...(input.command !== undefined && { command: input.command }),
       principalId: input.principalId,
     });
-    return toDto(item);
   } catch (error) {
     rethrowBackendError(error);
   }

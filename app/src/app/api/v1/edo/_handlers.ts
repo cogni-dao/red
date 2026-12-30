@@ -27,6 +27,7 @@
  * @internal
  */
 
+import { routeAttribution } from "@cogni/work-items";
 import {
   EdoDecideInputSchema,
   EdoHypothesizeInputSchema,
@@ -276,7 +277,7 @@ export async function handleHypothesize(
       ...(parsed.data.confidencePct !== undefined
         ? { confidencePct: parsed.data.confidencePct }
         : {}),
-    });
+    }, routeAttribution(sessionUser.id));
     log.info(
       {
         route: "edo.hypothesize",
@@ -376,7 +377,7 @@ export async function handleDecide(
       ...(parsed.data.confidencePct !== undefined
         ? { confidencePct: parsed.data.confidencePct }
         : {}),
-    });
+    }, routeAttribution(sessionUser.id));
     log.info(
       {
         route: "edo.decide",
@@ -544,7 +545,7 @@ export async function handleRecordOutcome(
       ...(parsed.data.confidencePct !== undefined
         ? { confidencePct: parsed.data.confidencePct }
         : {}),
-    });
+    }, routeAttribution(sessionUser.id));
     log.info(
       {
         route: "edo.record_outcome",

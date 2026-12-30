@@ -19,7 +19,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
 } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -202,10 +201,7 @@ describe("red knowledge selection", () => {
     );
     const first = `/api/v1/citations/${selected.id}`;
     const next = `${first}?cursor=direct-4`;
-    const contributions =
-      "/api/v1/knowledge/contributions?state=open&limit=100";
     const fetchMock = vi.fn(async (url: string) => {
-      if (url === contributions) return Response.json({ contributions: [] });
       if (url === first)
         return Response.json({
           links: Array.from({ length: 5 }, (_, index) => relation(index)),
@@ -235,7 +231,7 @@ describe("red knowledge selection", () => {
         />
       </QueryClientProvider>
     );
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(0);
     expect(screen.queryByText(selected.content)).toBeNull();
 
     fireEvent.click(
@@ -248,18 +244,11 @@ describe("red knowledge selection", () => {
     expect(
       screen.queryByRole("link", { name: "outgoing supports neighbor-5" })
     ).toBeNull();
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      contributions,
-      first,
-    ]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([first]);
 
     fireEvent.click(screen.getByRole("button", { name: "More links" }));
     await screen.findByRole("link", { name: "outgoing supports neighbor-5" });
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      contributions,
-      first,
-      next,
-    ]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([first, next]);
     expect(screen.queryByRole("button", { name: "More links" })).toBeNull();
   });
 });

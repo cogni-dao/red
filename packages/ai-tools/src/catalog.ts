@@ -14,7 +14,7 @@
  * @public
  */
 
-import { CORE_TOOL_BUNDLE as SHARED_CORE_TOOL_BUNDLE } from "@cogni/shared-ai-tools";
+import { CORE_TOOL_BUNDLE as SHARED_CORE_TOOL_BUNDLE } from "@cogni-dao/ai-tools";
 import { edoDecideBoundTool } from "./tools/edo-decide";
 import { edoHypothesizeBoundTool } from "./tools/edo-hypothesize";
 import { edoRecordOutcomeBoundTool } from "./tools/edo-record-outcome";

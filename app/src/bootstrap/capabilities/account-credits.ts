@@ -15,7 +15,7 @@
  * @internal
  */
 
-import type { AccountCreditsCapability } from "@cogni/shared-ai-tools";
+import type { AccountCreditsCapability } from "@cogni-dao/ai-tools";
 import { toUserId, type UserId } from "@cogni/ids";
 
 import { getExecutionScope } from "@/adapters/server";

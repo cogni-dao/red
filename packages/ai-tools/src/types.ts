@@ -8,4 +8,4 @@ export type {
   ToolErrorCode,
   ToolImplementation,
   ToolResult,
-} from "@cogni/shared-ai-tools";
+} from "@cogni-dao/ai-tools";

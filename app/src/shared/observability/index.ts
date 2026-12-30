@@ -11,10 +11,16 @@
  */
 
 import { EVENT_NAMES as NODE_SHARED_EVENT_NAMES } from "@cogni/node-shared";
+import { NODE_MCP_EVENTS } from "@cogni-dao/node-mcp";
 
 // App-local event registry: the shared registry plus node-local events.
 export const EVENT_NAMES = {
 	...NODE_SHARED_EVENT_NAMES,
+	// MCP endpoint (task.0289): mcp.request per HTTP request, mcp.tool_call per tool call.
+	...NODE_MCP_EVENTS,
+	WORK_ITEMS_BACKEND_UNAVAILABLE: "work.items.backend_unavailable",
+	WORK_ITEMS_HISTORY_ACTOR_KIND_UNAVAILABLE: "work.items.history_actor_kind_unavailable",
+	WORK_ITEMS_HISTORY_ACTOR_KINDS: "work.items.history_actor_kinds",
 	DB_POOL_CONFIGURED: "adapter.db_pool.configured",
 	ADAPTER_SANDBOX_PUSH_TOKEN: "adapter.sandbox.push_token",
 	// Auth perimeter (proxy): request rejected before reaching any route handler,

@@ -553,7 +553,7 @@ describe("scheduled Cogni ingress", () => {
 			"@/bootstrap/capabilities/schedule-model"
 		);
 		const { createScheduleManageImplementation } = await import(
-			"@cogni/shared-ai-tools"
+			"@cogni-dao/ai-tools"
 		);
 		const saved: Record<string, unknown>[] = [];
 		const capability = {

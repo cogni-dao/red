@@ -7,7 +7,7 @@
  *   `GET ?view=refs&cursor=` returns one page of 20 refs and `nextCursor` (story.0058); without `view` the answer is unchanged.
  * Scope: Thin shells: session check, id, body parse, one `@cogni/work-items` handler call, one log event, response. PASS-grade and the insert live in the package.
  * Invariants:
- *   - WRITE_AUTH: POST uses red's existing work-item write auth: a signed-in session, the same check `PATCH /work/items/{id}` runs. Follow-up: same-door grant authorization (`work_item:transition`, agent-grants + agent-authority) is not yet on this node. GET needs a session, like history.
+ *   - SAME_DOOR: POST needs the `work_item:transition` grant, the same door `PATCH /work/items/{id}` runs (route id `work.items.artifacts.create` is the route twin of the tool `core__work_item_artifact_record`, which carries the same `work_item:transition` scope as `core__work_item_update`); a signed-in human passes. A granular review grant is a later story. GET needs a session, like history.
  *   - AUTHOR_IS_STAMPED: the author is `sessionUser.id`; a body never names one.
  *   - Errors, each with an `errorCode`: 400 `invalid_input` (an invalid JSON body too), 403 grant, 404 `not_found`, 409 `work_item_write_outcome_unknown` (inspect, never replay), 503 `artifacts_unavailable` (no store wired too). Nothing is written in the 400, 404 and 503 cases. The author is stamped for audit; no check compares it with the subject's author.
  *   - One terminal log event per call (codes and counts only): `work.items.artifact_recorded` on success, `work.items.artifact_refused` on every other write outcome, `work.items.artifacts_read` for the list. A failure carries its `errorName` on that same terminal line.
@@ -21,6 +21,7 @@ import {
   artifactsNotConfigured,
   listWorkItemArtifacts,
   recordWorkItemArtifact,
+  routeAttribution,
 } from "@cogni/work-items";
 import { NextResponse } from "next/server";
 
@@ -59,10 +60,12 @@ export const POST = wrapRouteHandlerWithLogging<{
     const deps = getContainer().workItemArtifacts;
     if (!deps) return respond(ctx, startedAt, artifactsNotConfigured(id, "write"));
 
+    const attribution = routeAttribution(sessionUser.id);
     return respond(
       ctx,
       startedAt,
-      await recordWorkItemArtifact(deps, id, sessionUser.id, body)
+      await recordWorkItemArtifact(deps, id, attribution, body),
+      attribution
     );
   }
 );
