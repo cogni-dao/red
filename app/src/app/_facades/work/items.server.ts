@@ -195,7 +195,7 @@ export class WorkItemRevisionConflictError extends Error {
   }
 }
 
-const toDto: (item: WorkItem) => WorkItemDto = toWorkItemDto;
+const toDto = (item: WorkItem): WorkItemDto => toWorkItemDto(item);
 
 /**
  * MOVES_READ_AT_READ_TIME: add each move's baseline, current reading and verdict to a

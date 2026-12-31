@@ -36,6 +36,7 @@ import {
 import { isPrivilegedPriority } from "@cogni/knowledge-store";
 import type {
   ActorKind,
+  WorkItem,
   WorkItemCommandPort,
   WorkItemQueryPort,
   WorkItemStatus,
@@ -114,7 +115,7 @@ export interface WorkItemCapabilityDeps {
   };
 }
 
-const toWorkItemInfo = toWorkItemDto;
+const toWorkItemInfo = (item: WorkItem): WorkItemInfo => toWorkItemDto(item);
 
 /** The patch `set` without explicit-undefined keys (the route facade drops them the same way). */
 const definedOnly = (set: object): object =>
